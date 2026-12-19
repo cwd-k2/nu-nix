@@ -27,6 +27,52 @@ an integrated command later. The conceptual model and exact boundaries are in
 
 ## Install
 
+### Binary cache
+
+The [public Cachix cache](https://app.cachix.org/cache/cwd-k2) serves prebuilt
+`nu-nix` and `nu-nix-bash` packages for `x86_64-linux` and `aarch64-linux`.
+GitHub Actions publishes their runtime closures on pushes to `main` and `v*`
+tags. Nix builds from source if the requested output is missing from the cache.
+
+On NixOS, add the cache to your system configuration and apply it with
+`sudo nixos-rebuild switch` before installing `nu-nix`.
+
+```nix
+{
+  nix.settings = {
+    extra-substituters = [ "https://cwd-k2.cachix.org" ];
+    extra-trusted-public-keys = [
+      "cwd-k2.cachix.org-1:qJlzugVTQUOMENoyMGdLnqL79yXu1Z2mPe1wKL6CZMo="
+    ];
+  };
+}
+```
+
+On other Nix installations, run the following and follow any instructions it
+prints. The cache is public and downloads require no token.
+
+```console
+nix run nixpkgs#cachix -- use cwd-k2
+```
+
+To try the cache, build the flake package directly. On a machine that doesn't
+already have the output in its Nix store, a cache hit shows a copy from
+`https://cwd-k2.cachix.org`.
+
+```console
+nix build --no-link github:cwd-k2/nu-nix
+```
+
+For the NixOS and Home Manager modules below, the default package is built
+with your configuration's `pkgs`. To select the CI-built package, set
+`programs.nu-nix.package` to `nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.default`,
+where `nu-nix` is the flake input. On NixOS, you can also select
+`nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.nu-nix-bash` as
+`programs.nu-nix.loginShellPackage`. Use the same Nushell version as the
+`nu-nix` flake for the prebuilt plugin. Keep the input on its own locked
+`nixpkgs` to get the same package as CI, and pin `nu-nix` to a published tag
+or a commit that has completed the cache workflow.
+
 ### NixOS
 
 ```nix
@@ -65,7 +111,15 @@ an integrated command later. The conceptual model and exact boundaries are in
 }
 ```
 
-For a package-only installation, load the packaged plugin registry and module:
+### Package only
+
+Install the default package into your Nix profile.
+
+```console
+nix profile install github:cwd-k2/nu-nix
+```
+
+In a matching Nushell session, load the packaged plugin registry and module.
 
 ```nushell
 plugin use --plugin-config ~/.nix-profile/share/nushell/nu-nix/plugin.msgpackz nix
@@ -74,6 +128,13 @@ use ~/.nix-profile/share/nushell/nu-nix *
 
 `packages.nu-nix-bash` is a separate, optional login-shell compatibility
 package. Home Manager installations do not pull it in.
+
+### Publishing builds
+
+The [Publish binary cache workflow](.github/workflows/cache.yml) uploads the
+packages to `cwd-k2`. Maintainers need a Cachix read/write token stored as the
+`CACHIX_AUTH_TOKEN` repository secret under **Settings → Secrets and variables
+→ Actions**. A failed cache run can be rerun after updating the secret.
 
 ## Values
 
