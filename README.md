@@ -415,25 +415,57 @@ its immutable result as an explicit local effect.
 
 ## Development and design
 
+### Refreshing Nushell before development
+
+When starting work against the latest Nushell in nixpkgs, refresh the pins
+from the repository root.
+The `nixos-unstable` revision in `flake.lock` selects the development shell's
+Nushell and the Nix C libraries used by the native plugin.
+
 ```nushell
-nix develop
-nix fmt .
-nix flake check --print-build-logs
+^nix flake update nixpkgs --refresh
+^nix develop --no-update-lock-file --command nu --version
+```
+
+If the Nushell version changed, set both exact pins in
+[`crates/nu-plugin-nix/Cargo.toml`](crates/nu-plugin-nix/Cargo.toml) to that
+version and regenerate their entries in `Cargo.lock`.
+
+```nushell
+^nix develop --no-update-lock-file --command cargo update --manifest-path crates/nu-plugin-nix/Cargo.toml -p nu-plugin -p nu-protocol
+```
+
+The example flakes each pass their own `nixpkgs` input to `nu-nix`. Refresh
+their locks from the cached branch revision fetched above and confirm the
+`nixpkgs` revision matches in all three lock files.
+
+```nushell
+^nix flake update nixpkgs --offline --flake ./examples/build-pipeline
+^nix flake update nixpkgs --offline --flake ./examples/integrated-project
+```
+
+Run the development checks below before committing the flake locks and any
+Cargo changes together.
+
+### Development checks
+
+```nushell
+^nix fmt .
+^nix flake check --no-update-lock-file --print-build-logs
 
 # Requires a real Nix daemon; keep it outside `nix flake check`.
 let work = (mktemp -d)
-nu --no-config-file tests/consumer/native-task-lifecycle.nu (pwd) ($work | path join task)
-nu --no-config-file tests/consumer/profile-lifecycle.nu (pwd) ($work | path join run)
+^nix develop --no-update-lock-file --command nu --no-config-file tests/consumer/native-task-lifecycle.nu (pwd) ($work | path join task)
+^nix develop --no-update-lock-file --command nu --no-config-file tests/consumer/profile-lifecycle.nu (pwd) ($work | path join run)
 ```
 
-Nix and Nushell revisions are an implementation contract for the native plugin.
-When updating `flake.lock`, run the full check above, then evaluate every declared
-system and re-run Rust linting:
+When updating `flake.lock`, also evaluate every declared system and re-run
+Rust linting.
 
 ```nushell
-nix flake check --all-systems --no-build
-^nix develop --command cargo clippy --manifest-path crates/nu-plugin-nix/Cargo.toml --all-targets -- -D warnings
-^nix develop --command cargo fmt --manifest-path crates/nu-plugin-nix/Cargo.toml --all -- --check
+^nix flake check --all-systems --no-build --no-update-lock-file
+^nix develop --no-update-lock-file --command cargo clippy --locked --manifest-path crates/nu-plugin-nix/Cargo.toml --all-targets -- -D warnings
+^nix develop --no-update-lock-file --command cargo fmt --manifest-path crates/nu-plugin-nix/Cargo.toml --all -- --check
 ```
 
 - [Integration model and current status](docs/integration-status.md)
