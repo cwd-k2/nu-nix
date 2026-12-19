@@ -63,15 +63,11 @@ already have the output in its Nix store, a cache hit shows a copy from
 nix build --no-link github:cwd-k2/nu-nix
 ```
 
-For the NixOS and Home Manager modules below, the default package is built
-with your configuration's `pkgs`. To select the CI-built package, set
-`programs.nu-nix.package` to `nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.default`,
-where `nu-nix` is the flake input. On NixOS, you can also select
-`nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.nu-nix-bash` as
-`programs.nu-nix.loginShellPackage`. Use the same Nushell version as the
-`nu-nix` flake for the prebuilt plugin. Keep the input on its own locked
-`nixpkgs` to get the same package as CI, and pin `nu-nix` to a published tag
-or a commit that has completed the cache workflow.
+The NixOS and Home Manager modules use your configuration's `pkgs` by default.
+The optional package overrides below select the CI-built outputs from the
+`nu-nix` flake. Use the Nushell version pinned by that flake for the prebuilt
+plugin. Keep the `nu-nix` input on its own locked `nixpkgs`, and pin `nu-nix`
+to a published tag or a commit that has completed the cache workflow.
 
 ### NixOS
 
@@ -84,10 +80,14 @@ or a commit that has completed the cache workflow.
       system = "x86_64-linux";
       modules = [
         nu-nix.nixosModules.default
-        ({ config, ... }: {
+        ({ config, pkgs, ... }: {
           programs.nu-nix = {
             enable = true;
             autoLoad = true;
+
+            # Uncomment to select the packages published to the binary cache.
+            # package = nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+            # loginShellPackage = nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.nu-nix-bash;
           };
 
           # Optional login-shell compatibility launcher.
@@ -99,14 +99,31 @@ or a commit that has completed the cache workflow.
 }
 ```
 
+The inline module can use `nu-nix` from the `outputs` arguments. If you put
+the package overrides in a separate `configuration.nix`, add
+`specialArgs = { inherit nu-nix; };` to `nixosSystem` and add `nu-nix` to the
+module's argument list (`{ config, pkgs, nu-nix, ... }:`). If `specialArgs`
+already exists, add `inherit nu-nix;` to it.
+
 ### Home Manager
 
+Bind the flake's `outputs` arguments as `inputs@{ ... }`. For standalone Home
+Manager, set `extraSpecialArgs = { inherit inputs; };` in
+`homeManagerConfiguration`. For Home Manager as a NixOS module, set
+`home-manager.extraSpecialArgs = { inherit inputs; };` in the NixOS configuration.
+[Standalone setup](https://nix-community.github.io/home-manager/nix-flakes/standalone.html) ·
+[NixOS options](https://nix-community.github.io/home-manager/options/nixos/home-manager.html)
+
 ```nix
+{ inputs, pkgs, ... }:
 {
   imports = [ inputs.nu-nix.homeManagerModules.default ];
   programs.nu-nix = {
     enable = true;
     autoLoad = true;
+
+    # Uncomment to select the package published to the binary cache.
+    # package = inputs.nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
   };
 }
 ```
