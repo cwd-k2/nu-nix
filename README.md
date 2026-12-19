@@ -64,12 +64,22 @@ nix build --no-link github:cwd-k2/nu-nix
 ```
 
 The NixOS and Home Manager modules use your configuration's `pkgs` by default.
-The optional package overrides below select the CI-built outputs from the
-`nu-nix` flake. Use the Nushell version pinned by that flake for the prebuilt
-plugin. Keep the `nu-nix` input on its own locked `nixpkgs`, and pin `nu-nix`
-to a published tag or a commit that has completed the cache workflow.
+Use the package overrides below to select the `nu-nix` flake outputs built by
+CI. Keep `nu-nix` on a tag or commit that has completed the cache workflow.
+
+Leave out `inputs.nu-nix.inputs.nixpkgs.follows = "nixpkgs"` so `nu-nix`
+uses the `nixpkgs` revision from its own lock file, as CI does. If you remove
+an existing `follows`, run `nix flake update nu-nix` in your configuration
+directory to refresh `nu-nix` and its pinned dependencies in `flake.lock`.
+
+Both modules install Nushell from your configuration's `pkgs`. Use the
+Nushell version pinned by the `nu-nix` flake when loading the prebuilt plugin.
+On NixOS, the flake's `nu-nix-bash` launcher starts that version in interactive
+login sessions.
 
 ### NixOS
+
+Add the input and the inline module to your existing `flake.nix`.
 
 ```nix
 {
@@ -79,6 +89,7 @@ to a published tag or a commit that has completed the cache workflow.
     nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
+        ./configuration.nix
         nu-nix.nixosModules.default
         ({ config, pkgs, ... }: {
           programs.nu-nix = {
@@ -90,8 +101,8 @@ to a published tag or a commit that has completed the cache workflow.
             # loginShellPackage = nu-nix.packages.${pkgs.stdenv.hostPlatform.system}.nu-nix-bash;
           };
 
-          # Optional login-shell compatibility launcher.
-          users.users.alice.shell = config.programs.nu-nix.loginShellPackage;
+          # Uncomment to use the launcher for this user.
+          # users.users.alice.shell = config.programs.nu-nix.loginShellPackage;
         })
       ];
     };
@@ -100,10 +111,15 @@ to a published tag or a commit that has completed the cache workflow.
 ```
 
 The inline module can use `nu-nix` from the `outputs` arguments. If you put
-the package overrides in a separate `configuration.nix`, add
-`specialArgs = { inherit nu-nix; };` to `nixosSystem` and add `nu-nix` to the
-module's argument list (`{ config, pkgs, nu-nix, ... }:`). If `specialArgs`
-already exists, add `inherit nu-nix;` to it.
+the package overrides in a separate `configuration.nix`, pass `nu-nix` by
+adding `inherit nu-nix;` to `nixosSystem.specialArgs`, and add `nu-nix` to the
+module's argument list (`{ config, pkgs, nu-nix, ... }:`). If you already pass
+the full `inputs` set with `specialArgs = { inherit inputs; };`, add `inputs`
+to the module's argument list and use `inputs.nu-nix` for the overrides.
+
+If your existing `users.users.<name>.shell` points to `programs.nu-nix.package`
+or `nu-nix.packages.<system>.default`, change it to
+`config.programs.nu-nix.loginShellPackage` to use the `nu-nix-bash` launcher.
 
 ### Home Manager
 
